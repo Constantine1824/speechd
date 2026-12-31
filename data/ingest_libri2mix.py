@@ -133,12 +133,21 @@ def generate_librimix_subset(
     if wham_dir is not None and Path(wham_dir).is_dir():
         resolved_wham = Path(wham_dir)
     else:
-        zpath = Path(wham_zip) if wham_zip else download_file(
-            WHAM_NOISE_URL, wdir / "wham_noise.zip", desc="wham_noise.zip"
-        )
-        # Only extract eval splits needed for dev/test generation.
-        wham_splits = [s for s in ("cv", "tt") if (s == "cv" and "dev" in chosen_splits) or (s == "tt" and "test" in chosen_splits)] or ["cv", "tt"]
-        resolved_wham = extract_wham_splits(zpath, wdir / "wham_extracted", splits=wham_splits)
+        wham_splits = [
+            s
+            for s in ("cv", "tt")
+            if (s == "cv" and "dev" in chosen_splits) or (s == "tt" and "test" in chosen_splits)
+        ] or ["cv", "tt"]
+        cached_wham = wdir / "wham_extracted"
+        candidate_wham = cached_wham / "wham_noise" if (cached_wham / "wham_noise").is_dir() else cached_wham
+        if all((candidate_wham / s).is_dir() and any((candidate_wham / s).glob("*.wav")) for s in wham_splits):
+            print(f"[libri2mix] Reusing already-extracted WHAM! splits at {candidate_wham}")
+            resolved_wham = candidate_wham
+        else:
+            zpath = Path(wham_zip) if wham_zip else download_file(
+                WHAM_NOISE_URL, wdir / "wham_noise.zip", desc="wham_noise.zip"
+            )
+            resolved_wham = extract_wham_splits(zpath, cached_wham, splits=wham_splits)
 
     bundled_md = repo_dir / "metadata" / f"Libri{num_sources}Mix"
     eval_md_dir = wdir / f"eval_metadata_libri{num_sources}mix"
@@ -208,6 +217,19 @@ def generate_librimix_subset(
     out.mkdir(parents=True, exist_ok=True)
     # create_librimix_from_metadata nests `Libri{n}Mix/` inside `--librimix_outdir`.
     librimix_outdir = out.parent if out.name == f"Libri{num_sources}Mix" else out
+    base_dir = librimix_outdir / f"Libri{num_sources}Mix" / sample_rate_dir
+    # Remove any incomplete split folders left by an aborted run (LibriMix skips existing dirs).
+    for split in chosen_splits:
+        split_dir = base_dir / split
+        mix_dir = split_dir / mix_type
+        if split_dir.is_dir() and (not mix_dir.is_dir() or next(mix_dir.glob("*.wav"), None) is None):
+            print(f"[libri2mix] Removing incomplete split dir before regenerating: {split_dir}")
+            shutil.rmtree(split_dir)
+
+    # JorisCos/LibriMix bug: process_utterance unconditionally calls write_noise(),
+    # but only creates the `noise/` subdir when `mix_both` or `mix_single` is in `--types`.
+    gen_types = [mix_type] if mix_type in {"mix_both", "mix_single"} else [mix_type, "mix_both"]
+
     cmd = [
         sys.executable,
         str(repo_dir / "scripts" / "create_librimix_from_metadata.py"),
@@ -226,9 +248,9 @@ def generate_librimix_subset(
         "--modes",
         mode,
         "--types",
-        mix_type,
+        *gen_types,
     ]
-    print(f"[libri2mix] Generating Libri{num_sources}Mix ({freq_flag}/{mode}/{mix_type}) -> {librimix_outdir}")
+    print(f"[libri2mix] Generating Libri{num_sources}Mix ({freq_flag}/{mode}/{'+'.join(gen_types)}) -> {librimix_outdir}")
     _run_streaming(cmd)
     return out
 
