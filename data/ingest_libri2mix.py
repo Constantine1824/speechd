@@ -32,11 +32,40 @@ OPENSLR_LIBRISPEECH = {
 }
 
 
+def _run_streaming(cmd: list[str], *, cwd: str | None = None) -> None:
+    """Run a subprocess and forward stdout/stderr to Python stdout (visible in Colab)."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        print(line, end="", flush=True)
+    rc = proc.wait()
+    if rc != 0:
+        raise subprocess.CalledProcessError(rc, cmd)
+
+
+def _has_all_splits(base: Path, splits: list[str], mix_type: str) -> bool:
+    """Return True only if every requested split has at least one `.wav` in `mix_type`."""
+    if not base.is_dir():
+        return False
+    for split in splits:
+        mix_dir = base / split / mix_type
+        if not mix_dir.is_dir() or next(mix_dir.glob("*.wav"), None) is None:
+            return False
+    return True
+
+
 def _ensure_librimix_repo(work_dir: Path) -> Path:
     repo_dir = work_dir / "LibriMix"
     if not (repo_dir / "scripts" / "create_librimix_from_metadata.py").is_file():
         print(f"[libri2mix] Cloning {LIBRIMIX_REPO_URL} -> {repo_dir}")
-        subprocess.run(["git", "clone", "--depth", "1", LIBRIMIX_REPO_URL, str(repo_dir)], check=True)
+        _run_streaming(["git", "clone", "--depth", "1", LIBRIMIX_REPO_URL, str(repo_dir)])
     return repo_dir
 
 
@@ -113,13 +142,18 @@ def generate_librimix_subset(
 
     bundled_md = repo_dir / "metadata" / f"Libri{num_sources}Mix"
     eval_md_dir = wdir / f"eval_metadata_libri{num_sources}mix"
+    if eval_md_dir.exists():
+        shutil.rmtree(eval_md_dir)
     eval_md_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy only requested eval split CSVs so create_librimix_from_metadata doesn't look for train-*.
+    # Copy only requested eval split CSVs (excluding *_info.csv) so create_librimix_from_metadata
+    # doesn't look for train-* splits.
     matched_csvs = []
     if bundled_md.is_dir():
         for csv_path in sorted(bundled_md.glob("*.csv")):
             lower = csv_path.name.lower()
+            if lower.endswith("_info.csv"):
+                continue
             if any(f"_{s}" in lower for s in chosen_splits):
                 shutil.copy2(csv_path, eval_md_dir / csv_path.name)
                 matched_csvs.append(csv_path.name)
@@ -195,7 +229,7 @@ def generate_librimix_subset(
         mix_type,
     ]
     print(f"[libri2mix] Generating Libri{num_sources}Mix ({freq_flag}/{mode}/{mix_type}) -> {librimix_outdir}")
-    subprocess.run(cmd, check=True)
+    _run_streaming(cmd)
     return out
 
 
@@ -222,8 +256,9 @@ def ingest_libri2mix(
     """
     root = Path(root_dir)
     base = _resolve_librimix_base(root, num_sources, sample_rate_dir)
+    expected_splits = splits or ["dev", "test"]
 
-    if not base.is_dir() and download:
+    if download and not _has_all_splits(base, expected_splits, mix_type):
         wdir = Path(work_dir) if work_dir else Path(tempfile.gettempdir()) / "speechsep_librimix"
         generate_librimix_subset(
             root,
