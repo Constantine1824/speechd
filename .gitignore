@@ -11,3 +11,15 @@ wheels/
 .zcode/
 pretrained_models/
 output_small.json
+
+# ML data, shards, and training runs (kept on Google Drive)
+data_local/
+shards/
+runs/
+checkpoints/
+*.ckpt
+*.pt
+*.pth
+*.tar
+*.part
+cookies.txt

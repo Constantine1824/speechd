@@ -30,11 +30,26 @@ api = [
     "uvicorn>=0.29.0",
     "python-multipart>=0.0.9",
 ]
+data = [
+    "yt-dlp>=2024.0.0",
+    "tqdm>=4.66.0",
+    "pyyaml>=6.0.0",
+]
+train = [
+    "tqdm>=4.66.0",
+    "tensorboard>=2.16.0",
+    "pyyaml>=6.0.0",
+]
+eval = [
+    "jiwer>=3.0.0",
+    "pystoi>=0.4.1",
+]
 dev = [
     "pytest>=8.0.0",
     "httpx>=0.27.0",           # FastAPI TestClient
     "fastapi>=0.110.0",
     "python-multipart>=0.0.9",
+    "pyyaml>=6.0.0",
 ]
 
 [project.scripts]
@@ -45,4 +60,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["speechsep"]
+packages = ["speechsep", "data"]

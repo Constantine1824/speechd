@@ -1,0 +1,43 @@
+# Curated YouTube podcast sources & discovery defaults for SpeechSep Phase 1.
+#
+# Two-step workflow:
+#   1. Discover candidates (metadata only, Creative Commons by default, 10-90 min):
+#        python -m data.ingest_youtube discover \
+#          --config data/configs/youtube_sources.yaml \
+#          --query "solo podcast episode" --max-results 20 \
+#          --out data_local/youtube_candidates.yaml
+#   2. Review/prune candidates, then ingest audio -> 8 kHz shards / eval clips:
+#        python -m data.ingest_youtube ingest \
+#          --config data_local/youtube_candidates.yaml \
+#          --out shards/
+
+defaults:
+  min_duration_min: 10
+  max_duration_min: 90         # 1h30m hard cap
+  creative_commons_only: true  # enforced by default in `discover` mode
+  min_speech_ratio: 0.60       # post-download VAD speech coverage threshold
+  language: "en"
+  blocklist_keywords:
+    - music
+    - lofi
+    - asmr
+    - soundtrack
+    - gameplay
+    - reaction
+    - shorts
+
+sources: []
+  # Example curated entries (uncomment and fill with approved URLs):
+  # - url: "https://www.youtube.com/watch?v=EXAMPLE_SOLO"
+  #   role: "stems"              # "stems" | "eval" | "both"
+  #   speaker_mode: "solo"       # "solo" | "multi"
+  #   declared_speakers: 1       # optional metadata hint (not ground truth)
+  #   language: "en"
+  #   max_episodes: 3
+  #
+  # - url: "https://www.youtube.com/watch?v=EXAMPLE_MULTI"
+  #   role: "both"               # mines single-speaker turns AND saves eval clips
+  #   speaker_mode: "multi"
+  #   declared_speakers: 2
+  #   language: "en"
+  #   max_episodes: 2

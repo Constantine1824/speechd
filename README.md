@@ -146,12 +146,28 @@ See `requirements.txt` for detailed dependencies. Key packages include:
 - scikit-learn
 - numpy
 
+## Data Pipeline (Model Development — Phase 1)
+
+To prepare 8 kHz mono `int16` `.tar` shards and manifests for training a custom separation model (e.g., on Google Colab + Drive):
+
+```bash
+pip install -e ".[data]"
+```
+
+- **LibriSpeech clean stems**: `data/ingest_librispeech.py` — converts extracted subsets into speaker-disjoint `.tar` shards + `manifest.jsonl`.
+- **WHAM! background noise**: `data/ingest_wham_noise.py` — supports `--download` to stream directly from `wham_noise.zip` into compact `noise-{split}-*.tar` shards.
+- **Libri2Mix eval index**: `data/ingest_libri2mix.py` — indexes (or selectively generates with `--download`) `wav8k/min` `dev`/`test` pairs for benchmarking against `sepformer-libri2mix`.
+- **YouTube podcasts**: `data/ingest_youtube.py` — two-step `discover` (Creative Commons by default, 10–90 min cap) and `ingest` (VAD turn mining + optional ECAPA purity check + eval clips), configured via `data/configs/youtube_sources.yaml`.
+- **Synthetic mixing**: `data/mixer.py` — dynamic and deterministic multi-speaker mixing (`2+` sources + optional WHAM! noise).
+- **Colab CPU notebook**: [notebooks/01_prepare_data.ipynb](notebooks/01_prepare_data.ipynb) orchestrates all data preparation steps directly via Python imports with `tqdm` progress bars.
+
 ## Project Structure
 
 ```
 SpeechSep/
 ├── speechsep/
 │   ├── __main__.py     # enables `python -m speechsep`
+│   ├── api.py          # FastAPI server (/health, /transcribe)
 │   ├── cli.py          # CLI entrypoint (argparse)
 │   ├── main.py         # pipeline orchestration (run())
 │   ├── schemas.py      # data classes and configuration
@@ -163,6 +179,8 @@ SpeechSep/
 │       ├── cluster.py      # speaker clustering
 │       ├── transcribe.py   # ASR transcription
 │       └── overlap.py      # cross-source overlap resolution
+├── data/               # Phase 1 dataset ingestion, sharding, and synthetic mixing
+├── notebooks/          # Colab notebooks (data prep, training, eval)
 ├── tests/              # pytest unit tests (no model downloads required)
 ├── pyproject.toml
 └── README.md
@@ -181,15 +199,13 @@ python -m pytest
 ## Future Improvements
 
 This is a base implementation. Planned enhancements include:
+- From-scratch compact separation model training (SuDoRM-RF 1.0×) and benchmarking
 - Real-time audio stream processing
 - Improved speaker diarization accuracy
-- Additional separation models
 - Language identification
-- Web API interface
 - Docker containerization
 - Expanded test coverage (end-to-end / model-level tests)
 - Performance benchmarking
-- Overlap resolution across separated sources
 
 ## License
 
